@@ -262,7 +262,7 @@ class Picker{
     this.sel=(s.d==='all'&&(s.g==='ushouse'||s.g==='leg'))?{e:R[0].e,all:R}:{e:R[Math.min(s.v,R.length-1)].e,one:R[Math.min(s.v,R.length-1)]};
   }
   fix(){ // switching to a districted election shows its own district lines; otherwise the lines on screen are kept
-    const lead=this===PA||(CMPON()&&this===PB);
+    const lead=CMPON()?this===PB:this===PA;   // when comparing, the later election decides the district lines
     if(lead&&OPT.ovl==='auto'&&LASTPLAN){OPT.ovl=LASTPLAN;}
     this.render();
     if(lead){const own=ownPlanOf(this);if(own)OPT.ovl=own;syncOvl();}
@@ -641,8 +641,12 @@ async function drawCompare(){
   const Gs=await Promise.all(sets.map(geo));
   const val=v=>mode==='margin'?(v.D-v.R)/v.T*100:v.X/v.T*100;
   const tot=M=>{let s={D:0,R:0,X:0,T:0};for(const v of M.values())for(const f in v)s[f]+=v[f];return s;};
+  // district races compared on the 2026 precincts: only precincts mostly inside each race's own district count (no edge slivers)
+  const inside=[];if(!same)for(const [P,sx] of [[PA,A],[PB,B]]){const one=sx.one;if(!(one&&hasPlan(P.s.g,P.s.o)))continue;const pid=pidOf(P.s.g,P.s.o,sx.e.year);if(!pid)continue;const PL=await plan(pid),dkey=dk(one);if(!PL.D[dkey])continue;
+    const f=new Float32Array(PL.a26.length);PL.a26.forEach((a,i)=>{if(a)for(const [d,w] of a)if(String(d)===dkey)f[i]+=w;});inside.push(f);}
+  const isIn=k=>inside.every(f=>(f[k]||0)>=0.5);
   // overall values within the common area
-  const keys=[...MA.keys()].filter(k=>MB.has(k)&&MA.get(k).T>0.5&&MB.get(k).T>0.5);
+  const keys=[...MA.keys()].filter(k=>MB.has(k)&&MA.get(k).T>0.5&&MB.get(k).T>0.5&&isIn(k));
   const subA={D:0,R:0,X:0,T:0},subB={D:0,R:0,X:0,T:0};for(const k of keys){const a=MA.get(k),b=MB.get(k);for(const f in a)subA[f]+=a[f];for(const f in b)subB[f]+=b[f];}
   const OA=val(subA),OB=val(subB),dO=OB-OA;
   const trend=OPT.trend==='trend';
@@ -650,7 +654,8 @@ async function drawCompare(){
   const sameYear=A.e.year===B.e.year;const pal=mode==='share'?DIV.TO:sameYear?DIV.PG:DIV.BR;
   const fills=[],hits=[],used=new Set();const VAL=new Map();
   for(const k of keys){let d=val(MB.get(k))-val(MA.get(k));if(trend)d-=dO;const b=EDG.filter(e=>Math.abs(d)>=e).length;const col=Math.abs(d)<1e-9?NOTE_GRAY:(d>0?pal.pos:pal.neg)[b];used.add((d>0?'p':'n')+b);VAL.set(k,{d,col});}
-  const base=Gs[0];const want=[];for(let i=0;i<base.paths.length;i++)if(!VAL.has(i))want.push(i);
+  // precincts without results take the nearest color in their county, but only inside the area both races covered
+  const base=Gs[0];const want=[];for(let i=0;i<base.paths.length;i++)if(!VAL.has(i)&&(same||!inside.length||isIn(i)))want.push(i);
   const ctySet=new Set(keys.map(k=>Gs[Math.floor(k/K)].cty[k%K]));
   for(const [i,src] of nearestFill(base,want,keys,null,0,ctySet))fills.push({p:base.paths[i],f:VAL.get(src).col});
   const nA=labelOf(PA),nB=labelOf(PB);
@@ -662,6 +667,7 @@ async function drawCompare(){
   const one=B.one&&hasPlan(PB.s.g,PB.s.o)?B.one:(A.one&&hasPlan(PA.s.g,PA.s.o)?A.one:null);
   if(one){const P=one===B.one?PB:PA;const pid=pidOf(P.s.g,P.s.o,P.sel.e.year);if(pid){const PL=await plan(pid);const D=PL.D[dk(one)];if(D){clip=D.path;dlines=[D.path];bb=D.bb;}}
     if(bb===STATEBB){let x0=1e12,y0=1e12,x1=-1e12,y1=-1e12;for(const k of keys){const b=Gs[Math.floor(k/K)].bb[k%K];x0=Math.min(x0,b[0]);y0=Math.min(y0,b[1]);x1=Math.max(x1,b[2]);y1=Math.max(y1,b[3]);}bb=[x0,y0,x1,y1];}}
+  if(inside.length>1&&keys.length){let x0=1e12,y0=1e12,x1=-1e12,y1=-1e12;for(const k of keys){const b=Gs[Math.floor(k/K)].bb[k%K];x0=Math.min(x0,b[0]);y0=Math.min(y0,b[1]);x1=Math.max(x1,b[2]);y1=Math.max(y1,b[3]);}bb=[x0,y0,x1,y1];}   // two different districts: zoom to where they overlap
   let labels=[];{const ov=resolvePlan();const own=ownPlanOf(PB);if(ov===null){dlines=[];}else if(!(one&&ov===own)){const OP=await plan(ov);dlines=Object.values(OP.D).map(x=>x.path);labels=distLabels(OP,Object.keys(OP.D));}else{const OP=await plan(ov);labels=OP.D[dk(one)]?distLabels(OP,[dk(one)]):[];}}
   // ---- counties
   const CA={};for(const k of keys){const cy=Gs[Math.floor(k/K)].cty[k%K];const o=CA[cy]||(CA[cy]={a:{D:0,R:0,X:0,T:0},b:{D:0,R:0,X:0,T:0}});const a=MA.get(k),b=MB.get(k);for(const f in a)o.a[f]+=a[f];for(const f in b)o.b[f]+=b[f];}
