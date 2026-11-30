@@ -814,7 +814,7 @@ function prevOf(s,sel){if(!sel)return null; // the same race's previous election
   if(!L.length)return null;L.sort((a,b)=>b.year-a.year||(a.kind==='general'?-1:1));const x=L[0];
   return {g:s.g,o:s.o,year:x.year,stage:x.e.id+'|'+x.p,d:d===null?'all':String(d),v:0,lab:x.c.lab};}
 function CMPON(){return MODE==='cmp'||(MODE==='dist'&&OPT.dcmp);}
-function setMode(m,dcmp=OPT.dcmp){const prev=MODE,pc=CMPON();const nc=m==='cmp'||(m==='dist'&&dcmp);
+function setMode(m,dcmp=(m==='dist'&&MODE==='cmp')?true:OPT.dcmp){ /* compare -> district lines keeps the same comparison */ const prev=MODE,pc=CMPON();const nc=m==='cmp'||(m==='dist'&&dcmp);
   if(nc&&!pc){const cur={...PA.s},pv=prevOf(PA.s,PA.sel);Object.assign(PB.s,cur);PB.render();if(pv){Object.assign(PA.s,pv);PA.render();}}
   if(pc&&!nc){Object.assign(PA.s,{...PB.s});PA.render();}
   OPT.dcmp=dcmp;MODE=m;if(m==='dist')ownPlan();for(const [id,mm] of [['t-map','map'],['t-cmp','cmp'],['t-dist','dist']])document.getElementById(id).setAttribute('aria-selected',String(mm===m));
