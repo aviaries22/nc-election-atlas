@@ -425,8 +425,8 @@ window.addEventListener('resize',()=>{const old=cv.width;resize();if(HOME&&old){
 // ---------- helpers ----------
 const fmt=n=>Math.round(n).toLocaleString('en-US');const pct=x=>(x*100).toFixed(1)+'%';
 let SHADE='share';const MEDG=[5,10,20,30,50];const LABM=['','','Under 5 pts','5–10 pts','10–20 pts','20–30 pts','30–50 pts','50+ pts'];
-// margin ÷ total population: census total population of each precinct (2020 census for 2022 on, 2010 census before)
-const PEDG=[2.5,5,10,15,25];const LABP=['','','Under 2.5 pts','2.5–5 pts','5–10 pts','10–15 pts','15–25 pts','25+ pts'];
+// margin ÷ total population: census total population of each precinct (2020 census for 2022 on, 2010 for 2012–2020, 2000 before); same buckets as the standard margin
+const PEDG=MEDG;const LABP=LABM;
 let POPD=null,POPCEN='2020',POPK=()=>0;async function loadPop(){if(!POPD){try{POPD=await load('geo/pop.json');}catch(e){POPD={};}}}
 function LABS(){return SHADE==='margin'?LABM:SHADE==='popm'?LABP:LAB8;}
 function binS(lead,second,t,pop){if(SHADE==='popm'){if(!(pop>0))return 2;const mg=(lead-second)/pop*100;return 2+PEDG.filter(e=>mg>=e).length;}if(SHADE==='margin'){const mg=(lead-second)/t*100;return 2+MEDG.filter(e=>mg>=e).length;}return bin8(lead/t);}
@@ -456,7 +456,7 @@ let MODE='map',PA,PB,OPT={dcmp:false,ovl:'auto',crop:'',ccrop:'',bins:'narrow',m
 async function drawElection(){
   const P=PA,sx=P.sel,s=P.s;setStatus('Loading…');
   const contests=await getContests(sx);const e=sx.e;const sets=e.sets;const Gs=await Promise.all(sets.map(geo));
-  await loadPop();POPCEN=e.year>=2022?'2020':'2010';{const PS=sets.map(x=>(POPD[POPCEN]||{})[x]);POPK=k=>{const a=PS[Math.floor(k/K)];return a?a[k%K]:0;};}
+  await loadPop();POPCEN=e.year>=2022?'2020':e.year>=2012?'2010':'2000';{const PS=sets.map(x=>(POPD[POPCEN]||{})[x]);POPK=k=>{const a=PS[Math.floor(k/K)];return a?a[k%K]:0;};}
   const isGen=genLike(e,contests[0],!!sx.one);const REG=e.kind==='registration';const all=!!sx.all;
   const pid=pidOf(s.g,s.o,e.year);
   const PL=pid?await plan(pid):null;
