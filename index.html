@@ -100,7 +100,7 @@ table.res td.n,table.res th.n{text-align:right}
       <label for="o-crop" id="lb-crop">Crop to district</label><select id="o-crop"><option value="">Whole map</option></select>
       <label for="o-ccrop" id="lb-ccrop">Crop to county</label><select id="o-ccrop"><option value="">Whole map</option></select>
       <label for="tg-lvl" id="lb-lv">Show</label><select id="tg-lvl"><option value="precinct">Precincts</option><option value="county">Counties</option></select>
-      <label for="tg-shade" id="lb-sh">Shade by</label><select id="tg-shade"><option value="share">Vote share</option><option value="margin">Margin</option></select></div>
+      <label for="tg-shade" id="lb-sh">Shade by</label><select id="tg-shade"><option value="share">Vote share</option><option value="margin">Margin</option><option value="popm">Margin ÷ population</option></select></div>
       <div class="toggles"><label id="lb-num"><input type="checkbox" id="tg-num" checked>District numbers</label><label id="lb-dl"><input type="checkbox" id="tg-dl" checked>District lines</label><label id="lb-cl"><input type="checkbox" id="tg-cl" checked>County lines</label><label id="lb-comb" title="In single-seat races with two or more candidates from one party, add their votes together"><input type="checkbox" id="tg-comb">Combine same-party candidates</label><label id="lb-osm" title="Show OpenStreetMap under the results, with the results made partly see-through"><input type="checkbox" id="tg-osm">OpenStreetMap basemap</label></div></div>
     <div class="card hide" id="cardOpt"><h2 id="opt-h">Options</h2><div class="pick" id="opts"></div></div>
     <div class="card"><h2 id="res-h">Results</h2><div id="results" class="scroll"></div></div>
@@ -425,8 +425,11 @@ window.addEventListener('resize',()=>{const old=cv.width;resize();if(HOME&&old){
 // ---------- helpers ----------
 const fmt=n=>Math.round(n).toLocaleString('en-US');const pct=x=>(x*100).toFixed(1)+'%';
 let SHADE='share';const MEDG=[5,10,20,30,50];const LABM=['','','Under 5 pts','5–10 pts','10–20 pts','20–30 pts','30–50 pts','50+ pts'];
-function LABS(){return SHADE==='margin'?LABM:LAB8;}
-function binS(lead,second,t){if(SHADE==='margin'){const mg=(lead-second)/t*100;return 2+MEDG.filter(e=>mg>=e).length;}return bin8(lead/t);}
+// margin ÷ total population: census total population of each precinct (2020 census for 2022 on, 2010 census before)
+const PEDG=[2.5,5,10,15,25];const LABP=['','','Under 2.5 pts','2.5–5 pts','5–10 pts','10–15 pts','15–25 pts','25+ pts'];
+let POPD=null,POPCEN='2020',POPK=()=>0;async function loadPop(){if(!POPD){try{POPD=await load('geo/pop.json');}catch(e){POPD={};}}}
+function LABS(){return SHADE==='margin'?LABM:SHADE==='popm'?LABP:LAB8;}
+function binS(lead,second,t,pop){if(SHADE==='popm'){if(!(pop>0))return 2;const mg=(lead-second)/pop*100;return 2+PEDG.filter(e=>mg>=e).length;}if(SHADE==='margin'){const mg=(lead-second)/t*100;return 2+MEDG.filter(e=>mg>=e).length;}return bin8(lead/t);}
 function sec2(c,i){const n=c.c.length;let a=-1,b=0;for(let j=0;j<n;j++){const v=c.v[i*n+j];if(v>a){b=Math.max(a,0);a=v;}else if(v>b)b=v;}return b;}
 function bin8(sh){return Math.max(0,Math.min(7,Math.floor(sh*10)-2));}
 function setStatus(t,warn){const s=document.getElementById('status');s.textContent=t||'';s.className='status'+(warn?' warn':'');}
@@ -437,7 +440,8 @@ function nearestFill(G,want,haveKeys,colorOf,setIdx,restrictCty){
   const out=[];for(const i of want){const L=byC[G.cty[i]];if(!L||(restrictCty&&!restrictCty.has(G.cty[i])))continue;let best=null,bd=1e30;const c=G.cen[i];for(const k of L){const d=G.cen[k%K];const dd=(d[0]-c[0])**2+(d[1]-c[1])**2;if(dd<bd){bd=dd;best=k;}}if(best!==null)out.push([i,best]);}
   return out;}
 function legendBlock(title,items){const d=el('div',{class:'lg'});d.appendChild(el('h3',{text:title}));for(const [c,l,h] of items){const s=el('div',{class:'sw'});const i=el('i');i.dataset.c=c||'';if(h)i.dataset.h=h;if(h){i.style.background=`repeating-linear-gradient(135deg,${h} 0 2px,#fff 2px 5px)`;}else i.style.background=c;s.appendChild(i);s.appendChild(el('span',{text:l}));d.appendChild(s);}return d;}
-function setHead(t,s){if(SHADE==='margin'&&!CMPON()&&s)s=s.replace(/its share of registered voters/,'its lead over the next-largest group').replace(/winner’s share of the vote/g,'winner’s margin over the runner-up').replace(/leader’s share of the vote/g,'leader’s margin over the runner-up').replace(/leader’s share/g,'leader’s margin');document.getElementById('title').textContent=t;document.getElementById('subtitle').textContent=s||'';}
+function setHead(t,s){if(SHADE==='popm'&&!CMPON()&&s)s=s.replace(/its share of registered voters/,'its lead over the next-largest group as a share of total population').replace(/winner’s share of the vote/g,'winner’s margin as a share of total population ('+POPCEN+' census)').replace(/leader’s share of the vote/g,'leader’s margin as a share of total population ('+POPCEN+' census)').replace(/leader’s share/g,'leader’s margin as a share of population');
+  if(SHADE==='margin'&&!CMPON()&&s)s=s.replace(/its share of registered voters/,'its lead over the next-largest group').replace(/winner’s share of the vote/g,'winner’s margin over the runner-up').replace(/leader’s share of the vote/g,'leader’s margin over the runner-up').replace(/leader’s share/g,'leader’s margin');document.getElementById('title').textContent=t;document.getElementById('subtitle').textContent=s||'';}
 function setNote(t){document.getElementById('note').textContent=t;}
 function planFor(sel){return pidOf(sel.g,sel.o,sel.year);}
 const LINES_NOTE=sets=>sets[0]==='cty'?'Shown by county':sets[0]==='2006'?'Drawn on the 2006 precinct lines, with 2012 lines for precincts created later':'Drawn on the '+(sets[0]==='2018'?'2017':sets[0])+' precinct lines';
@@ -452,6 +456,7 @@ let MODE='map',PA,PB,OPT={dcmp:false,ovl:'auto',crop:'',ccrop:'',bins:'narrow',m
 async function drawElection(){
   const P=PA,sx=P.sel,s=P.s;setStatus('Loading…');
   const contests=await getContests(sx);const e=sx.e;const sets=e.sets;const Gs=await Promise.all(sets.map(geo));
+  await loadPop();POPCEN=e.year>=2022?'2020':'2010';{const PS=sets.map(x=>(POPD[POPCEN]||{})[x]);POPK=k=>{const a=PS[Math.floor(k/K)];return a?a[k%K]:0;};}
   const isGen=genLike(e,contests[0],!!sx.one);const REG=e.kind==='registration';const all=!!sx.all;
   const pid=pidOf(s.g,s.o,e.year);
   const PL=pid?await plan(pid):null;
@@ -466,22 +471,22 @@ async function drawElection(){
   const primColors=primColorsG;
   if(isGen){const M=shapeParty(contests);
     for(const [k,a] of M){const t=a.D+a.R+a.O;if(t<=0)continue;const arr=[['D',a.D],['R',a.R],['O',a.O]].sort((x,y)=>y[1]-x[1]);let col,lab,hk,h=null;
-      if(arr[0][1]===arr[1][1]){col=TIE;hk='tie';lab='Tied';}else{const pc={D:'B',R:'R',O:'Y'}[arr[0][0]];const b=binS(arr[0][1],arr[1][1],t);col=RAMP8[pc][b];hk=pc+b;lab=LABS()[b];}
+      if(arr[0][1]===arr[1][1]){col=TIE;hk='tie';lab='Tied';}else{const pc={D:'B',R:'R',O:'Y'}[arr[0][0]];const b=binS(arr[0][1],arr[1][1],t,POPK(k));col=RAMP8[pc][b];hk=pc+b;lab=LABS()[b];}
       if(a.unc){const uc={D:'#416fcd',R:'#d02823',O:'#a88600',P:'#7048a6'}[a.unc];h=uc;col=RAMP8[{D:'B',R:'R',O:'Y',P:'P'}[a.unc]][3];hk='U'+a.unc;lab='Uncontested';}
       VAL.set(k,{col,h,hk,lab,a,t});}
   } else if(contests.length===1){const c=contests[0],n=c.c.length,cc=primColors(c);
     for(let i=0;i<c.s.length;i++){const k=c.s[i];let t=0,m=-1,mi=-1,tie=false;for(let j=0;j<n;j++){const v=c.v[i*n+j];t+=v;if(v>m){m=v;mi=j;tie=false;}else if(v===m)tie=true;}if(t<=0)continue;
-      let col,hk,lab;if(tie){col=TIE;hk='tie';lab='Tied';}else{const b=binS(m,sec2(c,i),t);col=RAMP8[cc[mi]][b];hk=cc[mi]+b;lab=LABS()[b];}VAL.set(k,{col,hk,lab,c,i,t,mi});}
+      let col,hk,lab;if(tie){col=TIE;hk='tie';lab='Tied';}else{const b=binS(m,sec2(c,i),t,POPK(k));col=RAMP8[cc[mi]][b];hk=cc[mi]+b;lab=LABS()[b];}VAL.set(k,{col,hk,lab,c,i,t,mi});}
   } else { // all districts, primary: colour by finishing place in the district
     const PLC=['B','R','G','X'];
     for(const c of contests){const n=c.c.length;for(let i=0;i<c.s.length;i++){const k=c.s[i];let t=0,m=-1,mi=-1,tie=false;for(let j=0;j<n;j++){const v=c.v[i*n+j];t+=v;if(v>m){m=v;mi=j;tie=false;}else if(v===m)tie=true;}if(t<=0)continue;
-      const prev=VAL.get(k);if(prev&&prev.t>=t)continue;let col,hk,lab;if(tie){col=TIE;hk='tie';lab='Tied';}else{const pc=PLC[Math.min(mi,PLC.length-1)];const b=binS(m,sec2(c,i),t);col=RAMP8[pc][b];hk=pc+b;lab=LABS()[b];}VAL.set(k,{col,hk,lab,c,i,t,mi,place:mi});}}
+      const prev=VAL.get(k);if(prev&&prev.t>=t)continue;let col,hk,lab;if(tie){col=TIE;hk='tie';lab='Tied';}else{const pc=PLC[Math.min(mi,PLC.length-1)];const b=binS(m,sec2(c,i),t,POPK(k));col=RAMP8[pc][b];hk=pc+b;lab=LABS()[b];}VAL.set(k,{col,hk,lab,c,i,t,mi,place:mi});}}
   }
   // fills (base set first, overlays after)
   const have=[...VAL.keys()];const ctySet=new Set(have.map(k=>Gs[Math.floor(k/K)].cty[k%K]));
   const base=Gs[0];const want=[];for(let i=0;i<base.paths.length;i++)if(!VAL.has(i))want.push(i);
   const partial=(s.g==='local'&&s.o==='cc')||(s.g==='courts'&&s.o==='superior');const nf=partial?[]:nearestFill(base,want,have,null,0,ctySet);
-  const tipFor=(k,v)=>()=>{const G=Gs[Math.floor(k/K)],i=k%K;let h=`<b>${titleCase(G.name[i]||G.code[i])}</b><div class="muted">${titleCase(G.cty[i])} County · ${G.code[i]}</div><table>`;
+  const tipFor=(k,v)=>()=>{const G=Gs[Math.floor(k/K)],i=k%K;let h=`<b>${titleCase(G.name[i]||G.code[i])}</b><div class="muted">${titleCase(G.cty[i])} County · ${G.code[i]}</div>`+(SHADE==='popm'?`<div class="muted">Population ${fmt(POPK(k))} (${POPCEN} census)</div>`:'')+`<table>`;
     const cs=v.best?[v.best]:v.c?[v.c]:contests;let rows=[];
     for(const c of cs){const ix=c.s.indexOf(k);if(ix<0)continue;const n=c.c.length;let t=0;for(let j=0;j<n;j++)t+=c.v[ix*n+j];if(cs.length>1||all)h+=`<tr><td colspan="2" class="muted">${contestName(c)}</td></tr>`;
       c.c.map((nm,j)=>[nm,c.v[ix*n+j],c.cp[j]]).sort((a,b)=>b[1]-a[1]).slice(0,6).forEach(([nm,v,p])=>{h+=`<tr><td>${esc(nm)}${p&&isGen&&!REG?' ('+p[0]+')':''}</td><td class="n">${fmt(v)}</td><td class="n">${t?pct(v/t):''}</td></tr>`;});}
@@ -492,9 +497,9 @@ async function drawElection(){
     for(const c of contests){const D=PL.D[String(c.d)];if(!D)continue;const n=c.c.length,pk=c.cp.map(partyKey);const unc=isGen?contestUncontested(c):null;const V=new Map();
       for(let i=0;i<c.s.length;i++){let t=0;const sm={D:0,R:0,O:0};let m=-1,mi=-1,tie=false;for(let j=0;j<n;j++){const v=c.v[i*n+j];t+=v;sm[pk[j]]+=v;if(v>m){m=v;mi=j;tie=false;}else if(v===m)tie=true;}if(t<=0)continue;
         let col,hk,lab,h=null;
-        if(isGen){const arr=[['D',sm.D],['R',sm.R],['O',sm.O]].sort((x,y)=>y[1]-x[1]);if(arr[0][1]===arr[1][1]){col=TIE;hk='tie';lab='Tied';}else{const pc={D:'B',R:'R',O:'Y'}[arr[0][0]];const b=binS(arr[0][1],arr[1][1],t);col=RAMP8[pc][b];hk=pc+b;lab=LABS()[b];}
+        if(isGen){const arr=[['D',sm.D],['R',sm.R],['O',sm.O]].sort((x,y)=>y[1]-x[1]);if(arr[0][1]===arr[1][1]){col=TIE;hk='tie';lab='Tied';}else{const pc={D:'B',R:'R',O:'Y'}[arr[0][0]];const b=binS(arr[0][1],arr[1][1],t,POPK(c.s[i]));col=RAMP8[pc][b];hk=pc+b;lab=LABS()[b];}
           if(unc){h={D:'#416fcd',R:'#d02823',O:'#a88600',P:'#7048a6'}[unc];col=RAMP8[{D:'B',R:'R',O:'Y',P:'P'}[unc]][3];hk='U'+unc;lab='Uncontested';}}
-        else{if(tie){col=TIE;hk='tie';lab='Tied';}else{const pc=PLC[Math.min(mi,3)];const b=binS(m,sec2(c,i),t);col=RAMP8[pc][b];hk=pc+b;lab=LABS()[b];}}
+        else{if(tie){col=TIE;hk='tie';lab='Tied';}else{const pc=PLC[Math.min(mi,3)];const b=binS(m,sec2(c,i),t,POPK(c.s[i]));col=RAMP8[pc][b];hk=pc+b;lab=LABS()[b];}}
         V.set(c.s[i],{col,h,hk,lab});}
       const keys=[...V.keys()];if(!keys.length)continue;const gf=[];const b=D.bb;
       for(let i=0;i<base.paths.length;i++){if(V.has(i))continue;const sb=base.bb[i];if(sb[2]<b[0]||sb[0]>b[2]||sb[3]<b[1]||sb[1]>b[3])continue;const cc=base.cen[i];let best=null,bd=1e30,same=false;
@@ -535,11 +540,12 @@ async function drawElection(){
     const names=single?c0.c.map((n,j)=>n+(isGen&&!REG&&c0.cp[j]?` (${c0.cp[j][0]})`:'')):['Democratic','Republican','Other'];
     const keyOf=single?(isGen?c0.cp.map(p=>({D:'B',R:'R',O:'Y'})[partyKey(p)]):primColors(c0)):['B','R','Y'];
     const CA=CROP?CROP.CA:{};
-    if(!CROP)for(const c of contests){const n=c.c.length,pk=c.cp.map(partyKey);for(let i=0;i<c.s.length;i++){const k=c.s[i];const cy=Gs[Math.floor(k/K)].cty[k%K];const o=CA[cy]||(CA[cy]=new Array(names.length).fill(0));
+    const CPOP={},seenP=new Set();
+    if(!CROP)for(const c of contests){const n=c.c.length,pk=c.cp.map(partyKey);for(let i=0;i<c.s.length;i++){const k=c.s[i];const cy=Gs[Math.floor(k/K)].cty[k%K];const o=CA[cy]||(CA[cy]=new Array(names.length).fill(0));if(!seenP.has(k)){seenP.add(k);CPOP[cy]=(CPOP[cy]||0)+POPK(k);}
       for(let j=0;j<n;j++)o[single?j:PK.indexOf(pk[j])]+=c.v[i*n+j];}}
     const unc=single&&isGen?contestUncontested(c0):null;
     for(const cy of Object.keys(CA).sort()){const v=CA[cy],t=v.reduce((a,b)=>a+b,0);if(t<=0)continue;const ord=v.map((x,j)=>j).sort((a,b)=>v[b]-v[a]);const w=ord[0],r=ord[1];const sec=r!==undefined?v[r]:0;
-      let col,hk,lab,h=null;if(r!==undefined&&v[w]===sec){col=TIE;hk='tie';lab='Tied';}else{const b=binS(v[w],sec,t);col=RAMP8[keyOf[w]][b];hk=keyOf[w]+b;lab=LABS()[b];}
+      let col,hk,lab,h=null;if(r!==undefined&&v[w]===sec){col=TIE;hk='tie';lab='Tied';}else{const b=binS(v[w],sec,t,CPOP[cy]);col=RAMP8[keyOf[w]][b];hk=keyOf[w]+b;lab=LABS()[b];}
       if(unc){h={D:'#416fcd',R:'#d02823',O:'#a88600',P:'#7048a6'}[unc];col=RAMP8[{D:'B',R:'R',O:'Y',P:'P'}[unc]][3];hk='U'+unc;lab='Uncontested';}
       ctyRows.push({cy,v,t,w,sec,col,h,hk,lab,names,keyOf});}
     if(CC)ctyRows=ctyRows.filter(R=>R.cy===CC);
